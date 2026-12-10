@@ -166,3 +166,9 @@ async def test_compilation_failed_idempotency_and_buffered_duplicate(client):
     assert ra.json() == rb.json()
     assert ra.json()["decision"] == "HOLD"
     assert ra.json()["balance_after"] == 94000
+
+    # Duplicate delivery with a different received_at must return cached response (not 409)
+    ev3_retry = {**ev3, "received_at": "2026-12-10T18:10:00+06:00"}
+    r3_retry = await client.post("/decide", json=ev3_retry)
+    assert r3_retry.status_code == 200
+    assert r3_retry.json() == r3.json()

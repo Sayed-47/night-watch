@@ -10,7 +10,9 @@ from app.models import CompiledRule, DefaultOutcome, SessionConfig
 
 
 def canonicalize_payload(obj: Any) -> str:
-    """Type-strict canonical JSON serializer so True != 1 and 1 != 1.0."""
+    """Type-strict canonical JSON serializer so True != 1 and 1 != 1.0 (ignores received_at)."""
+    if type(obj) is dict and "received_at" in obj:
+        obj = {k: v for k, v in obj.items() if k != "received_at"}
 
     def _tag(val: Any) -> Any:
         if val is None:

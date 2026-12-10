@@ -122,3 +122,50 @@ async def test_priority_tiebreak_disabled_and_stop(client):
     # Disabled rule's f.failed_logins_45m must NOT be echoed
     assert "f.out_count_10m" in body["facts"]
     assert "f.failed_logins_45m" not in body["facts"]
+
+
+@pytest.mark.asyncio
+async def test_reason_codes_only_from_winning_decision(client):
+    from tests.conftest import make_customer, make_session_start
+
+    rules = [
+        {
+            "id": "R-HOLD",
+            "priority": 10,
+            "enabled": True,
+            "stop": False,
+            "when": {"fact": "event.amount", "op": "gte", "value": 1000},
+            "then": {"decision": "HOLD", "reason": "CARD_TESTING", "freeze": False},
+        },
+        {
+            "id": "R-DECLINE",
+            "priority": 20,
+            "enabled": True,
+            "stop": False,
+            "when": {"fact": "event.amount", "op": "gte", "value": 1000},
+            "then": {"decision": "DECLINE", "reason": "MULE_ACTIVITY", "freeze": False},
+        },
+    ]
+    assert (await client.post("/decide", json=make_session_start(rules=rules))).status_code == 200
+    r = await client.post(
+        "/decide",
+        json={
+            "session_id": "S-1",
+            "seq": 2,
+            "type": "TRANSFER",
+            "ts": "2026-12-10T18:05:00+06:00",
+            "received_at": "2026-12-10T18:05:00+06:00",
+            "account_id": "A-1",
+            "amount": 2000,
+            "rail": "NPSB",
+            "device_id": "D-1",
+            "geo": "BD-DAC",
+            "customer": make_customer(),
+            "counterparty": {"account_id": "X-1", "bank": "B", "name": "N", "first_seen": None},
+        },
+    )
+    assert r.status_code == 200
+    body = r.json()
+    assert body["decision"] == "DECLINE"
+    assert body["matched_rules"] == ["R-HOLD", "R-DECLINE"]
+    assert body["reason_codes"] == ["MULE_ACTIVITY"]

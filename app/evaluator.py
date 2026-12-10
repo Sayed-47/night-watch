@@ -199,7 +199,7 @@ def evaluate_event(session: Session, event: dict[str, Any], ts_dt: datetime) -> 
         decision = best.then_decision
         reasons: list[str] = []
         for r in matched:
-            if r.then_reason != "NONE" and r.then_reason not in reasons:
+            if r.then_decision == decision and r.then_reason != "NONE" and r.then_reason not in reasons:
                 reasons.append(r.then_reason)
         reason_codes = reasons if reasons else ["NONE"]
 
