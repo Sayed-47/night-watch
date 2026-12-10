@@ -265,7 +265,6 @@ async def _compile_via_llm(text: str) -> tuple[dict[str, Any], str, str, bool, b
     loop = asyncio.get_running_loop()
     deadline = loop.time() + 6.8
     single_provider = (has_gemini and not has_openai) or (has_openai and not has_gemini)
-    first_timeout = 5.5 if single_provider else 3.5
     last_err: str = ""
     for attempt in range(2):
         remaining = deadline - loop.time()
@@ -276,19 +275,20 @@ async def _compile_via_llm(text: str) -> tuple[dict[str, Any], str, str, bool, b
             prompt += f"\n\nPrevious output failed validation with error: {last_err}. Fix it and return valid JSON."
 
         raw: dict[str, Any] | None = None
-        if has_gemini:
-            per_call = min(first_timeout, max(0.2, deadline - loop.time()))
+        # OpenAI is the primary compiler; Gemini only answers when OpenAI fails or times out.
+        if has_openai:
+            per_call = min(5.5 if single_provider else 4.5, max(0.2, deadline - loop.time()))
             try:
-                raw = await asyncio.wait_for(_call_gemini(prompt), timeout=per_call)
+                raw = await asyncio.wait_for(_call_openai(prompt), timeout=per_call)
             except Exception as exc:
                 last_err = f"{type(exc).__name__}: {exc}"
                 raw = None
 
-        if raw is None and has_openai:
-            per_call = min(first_timeout, max(0.2, deadline - loop.time()))
+        if raw is None and has_gemini:
+            per_call = max(0.2, deadline - loop.time())
             if per_call > 0.2:
                 try:
-                    raw = await asyncio.wait_for(_call_openai(prompt), timeout=per_call)
+                    raw = await asyncio.wait_for(_call_gemini(prompt), timeout=per_call)
                 except Exception as exc:
                     last_err = f"{type(exc).__name__}: {exc}"
                     raw = None

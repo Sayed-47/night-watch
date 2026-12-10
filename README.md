@@ -85,7 +85,7 @@ flowchart LR
 | `app/main.py` | Thin FastAPI entrypoint: routes, session registry, ruleset lifecycle. |
 | `app/validator.py` | Request validation → `MALFORMED_JSON`, `MISSING_FIELD`, `INVALID_FIELD`, `UNKNOWN_TYPE`, `UNKNOWN_SESSION`, `UNKNOWN_ACCOUNT`. Runs before state is touched. |
 | `app/session.py` | Sequencer: ordering, gap timeout, duplicate replay, `STALE_SEQ`, `PAYLOAD_MISMATCH`. |
-| `app/compiler.py` | English → condition tree with OpenAI `gpt-4.1` (Gemini supported), text cache, schema validation, one retry with error feedback, 6.8 s budget, `422` on failure. |
+| `app/compiler.py` | English → condition tree with OpenAI `gpt-4.1` (Gemini fallback), text cache, schema validation, one retry with error feedback, 6.8 s budget, `422` on failure. |
 | `app/features.py` | The 8 built-in facts and all 49 `f.*` features of the keyword table as one declarative registry. |
 | `app/evaluator.py` | Condition evaluation and the seven-step decision pipeline. |
 | `app/ledger.py` | Balances, open holds, hourly capacity, freezes, verdicts, history. |
@@ -229,7 +229,7 @@ docker run -d --name night-watch --restart unless-stopped \
 | Variable | Default | Purpose |
 | :--- | :--- | :--- |
 | `OPENAI_API_KEY` | – | Rule compilation (OpenAI) |
-| `GEMINI_API_KEY` | – | Rule compilation (Gemini), tried first when set |
+| `GEMINI_API_KEY` | – | Fallback compiler (Gemini), used only when OpenAI fails |
 | `NIGHT_WATCH_OPENAI_MODEL` | `gpt-4.1` | OpenAI model |
 | `NIGHT_WATCH_GEMINI_MODEL` | `gemini-2.5-flash` | Gemini model |
 
@@ -258,7 +258,7 @@ The suite covers all nine grading dimensions: facts & features, rule engine, con
 ## 🤖 AI Disclosure
 
 - **Coding assistants:** Antigravity (Google DeepMind), Kiro CLI, Devin (Cognition)
-- **LLM APIs at runtime:** OpenAI `gpt-4.1` for rule compilation only; Google Gemini `gemini-2.5-flash` supported as an alternative
+- **LLM APIs at runtime:** OpenAI `gpt-4.1` for rule compilation only; Google Gemini `gemini-2.5-flash` as automatic fallback
 
 <div align="center">
 
