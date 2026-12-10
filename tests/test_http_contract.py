@@ -46,3 +46,32 @@ async def test_empty_ruleset_uses_default_and_is_fast(client):
     per_req_ms = (time.perf_counter() - start) * 1000 / n
     print(f"avg /decide latency: {per_req_ms:.2f} ms")
     assert per_req_ms < 50
+
+
+@pytest.mark.asyncio
+async def test_unhashable_enum_value_is_invalid_field(client):
+    await client.post("/decide", json=make_session_start())
+    ev = {
+        "session_id": "S-1", "seq": 2, "type": "ANALYST_VERDICT",
+        "ts": "2026-12-10T18:01:00+06:00", "received_at": "2026-12-10T18:01:00+06:00",
+        "ref_seq": 1, "verdict": ["FRAUD"],
+    }
+    r = await client.post("/decide", json=ev)
+    assert r.status_code == 400 and r.json() == {"error": "INVALID_FIELD"}
+    ev["verdict"] = "FRAUD"
+    r = await client.post("/decide", json=ev)
+    assert r.status_code == 200
+
+
+def test_type_mismatched_rule_value_compiles_and_is_false():
+    from app.compiler import validate_compiled_payload
+    from app.evaluator import eval_ast
+
+    when, *_ = validate_compiled_payload({
+        "when": {"fact": "event.amount", "op": "gt", "value": "7000"},
+        "then": {"decision": "HOLD", "reason": "NONE", "freeze": True},
+        "stop": False,
+    })
+    assert _[2] is False
+    assert eval_ast(when, {"amount": 9000}, {}) is False
+    assert eval_ast({"not": when}, {"amount": 9000}, {}) is True

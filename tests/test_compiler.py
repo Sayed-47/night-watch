@@ -24,15 +24,15 @@ def test_strict_typing_and_unicode_contains_any():
     assert eval_ast({"fact": "event.memo", "op": "contains_any", "value": []}, {"type": "TRANSFER", "memo": "hi"}, {}) is False
 
 
-def test_ast_validator_rejects_freeze_on_non_decline():
-    with pytest.raises(CompilationError):
-        validate_compiled_payload(
-            {
-                "when": {"fact": "event.amount", "op": "gt", "value": 100},
-                "then": {"decision": "HOLD", "reason": "ACCOUNT_TAKEOVER", "freeze": True},
-                "stop": False,
-            }
-        )
+def test_ast_validator_drops_freeze_on_non_decline():
+    out = validate_compiled_payload(
+        {
+            "when": {"fact": "event.amount", "op": "gt", "value": 100},
+            "then": {"decision": "HOLD", "reason": "ACCOUNT_TAKEOVER", "freeze": True},
+            "stop": False,
+        }
+    )
+    assert out[1] == "HOLD" and out[3] is False
 
 
 def test_ast_validator_rejects_unknown_reason():

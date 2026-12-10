@@ -110,7 +110,7 @@ async def test_compilation_failed_idempotency_and_buffered_duplicate(client):
     )
     assert r1.status_code == 200
 
-    # seq=2: RULES_UPDATE with invalid pre-compiled AST (freeze on HOLD) -> 422
+    # seq=2: RULES_UPDATE with invalid pre-compiled AST (unknown reason) -> 422
     bad_update = {
         "session_id": "S-422",
         "seq": 2,
@@ -127,7 +127,7 @@ async def test_compilation_failed_idempotency_and_buffered_duplicate(client):
                     "enabled": True,
                     "stop": False,
                     "when": {"fact": "event.amount", "op": "gt", "value": 10},
-                    "then": {"decision": "HOLD", "reason": "ACCOUNT_TAKEOVER", "freeze": True},
+                    "then": {"decision": "HOLD", "reason": "NOT_A_REASON", "freeze": False},
                 }
             ],
         },

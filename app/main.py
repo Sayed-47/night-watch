@@ -113,6 +113,8 @@ async def decide(request: Request) -> JSONResponse:
         event, ts_dt, recv_dt = parse_and_validate(raw_body, SESSIONS)
     except ValidationError as exc:
         return JSONResponse(status_code=400, content={"error": exc.code})
+    except Exception:
+        return JSONResponse(status_code=400, content={"error": "INVALID_FIELD"})
 
     session_id = event["session_id"]
     session = SESSIONS.get(session_id)

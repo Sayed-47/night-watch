@@ -8,7 +8,7 @@
 
 [![Python 3.12](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![FastAPI](https://img.shields.io/badge/FastAPI-async-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
-[![Tests](https://img.shields.io/badge/tests-25%20passing-2EA44F)](#-testing)
+[![Tests](https://img.shields.io/badge/tests-27%20passing-2EA44F)](#-testing)
 [![Night 0](https://img.shields.io/badge/Night%200-exact%20replay-2EA44F)](#-testing)
 [![Latency](https://img.shields.io/badge/%2Fdecide-%3C1%20ms%20in--process-blueviolet)](#-testing)
 [![Deploy](https://img.shields.io/badge/deployed-Vultr%20%2B%20Azure-0078D4)](#-live-deployments)
@@ -106,7 +106,7 @@ night-watch/
 │   ├── evaluator.py            #   rule evaluator + decision pipeline
 │   ├── ledger.py               #   money state
 │   └── models.py               #   enums & dataclasses
-├── tests/                      # 25 tests
+├── tests/                      # 27 tests
 │   ├── test_night0.py          #   exact replay of the official practice night
 │   ├── test_http_contract.py   #   GET /, GET /health, malformed bodies, latency
 │   ├── test_validation.py      #   400 paths, state untouched
@@ -240,13 +240,13 @@ docker run -d --name night-watch --restart unless-stopped \
 ## 🧪 Testing
 
 ```bash
-pytest -v                                            # 25 tests, no API key needed
+pytest -v                                            # 27 tests, no API key needed
 NIGHT_WATCH_LIVE_LLM=1 pytest tests/test_night0.py   # Night 0 through the real compiler
 ```
 
 | Check | Result |
 | :--- | :--- |
-| Unit + integration suite | **25 / 25 passing** |
+| Unit + integration suite | **27 / 27 passing** |
 | `Night_Watch_Night_0.json` replay, incl. out-of-order wave `[4, 3]` | **exact match**, locally and on both live deployments |
 | `/decide` latency, 300 sequential calls in process | **≈ 0.8 ms** average |
 | 30 concurrent withdrawals on one account | no overdraft |

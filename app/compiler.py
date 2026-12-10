@@ -174,16 +174,9 @@ def validate_ast_node(node: Any) -> None:
     if "value" not in node:
         raise CompilationError(f"Operator {op} requires 'value'")
 
-    val = node["value"]
-    if op in ("gt", "gte", "lt", "lte"):
-        if type(val) is not int:
-            raise CompilationError(f"Operator {op} requires integer value")
-    elif op in ("in", "not_in"):
-        if type(val) is not list:
-            raise CompilationError(f"Operator {op} requires list value")
-    elif op == "contains_any":
-        if type(val) is not list or not all(type(x) is str for x in val):
-            raise CompilationError("Operator contains_any requires list of strings")
+    # Values of a type the operator does not accept are legal: the leaf is simply false (Rule Language 1.4).
+    if op in ("in", "not_in", "contains_any") and type(node["value"]) is not list:
+        raise CompilationError(f"Operator {op} requires list value")
 
 
 def validate_compiled_payload(data: Any) -> tuple[dict[str, Any], str, str, bool, bool]:
@@ -204,10 +197,7 @@ def validate_compiled_payload(data: Any) -> tuple[dict[str, Any], str, str, bool
     if reason not in VALID_REASONS:
         raise CompilationError(f"Invalid reason: {reason}")
     freeze = then.get("freeze", False)
-    if type(freeze) is not bool:
-        raise CompilationError("'freeze' must be a boolean")
-    if freeze and decision != "DECLINE":
-        raise CompilationError("'freeze' can only be true when decision is DECLINE")
+    freeze = freeze is True and decision == "DECLINE"
 
     stop = data.get("stop", False)
     if type(stop) is not bool:
