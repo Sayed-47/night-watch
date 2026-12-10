@@ -143,7 +143,7 @@ def compute_builtin_fact(
         return ts_dt.hour
 
     if name == "txn.geo_is_home":
-        if ev_type not in ("TRANSFER", "MFS_CASHOUT"):
+        if ev_type not in MONEY_OUT_TYPES or event.get("geo") is None:
             return None
         return event["geo"] == event["customer"]["home_geo"]
 

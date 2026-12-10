@@ -91,6 +91,16 @@ async def process_event(
     return 200, body
 
 
+@app.exception_handler(Exception)
+async def unhandled_error(request: Request, exc: Exception) -> JSONResponse:
+    return JSONResponse(status_code=500, content={"error": "INTERNAL_ERROR"})
+
+
+@app.get("/")
+async def root() -> dict[str, str]:
+    return {"status": "ok", "service": "night-watch"}
+
+
 @app.get("/health")
 async def health() -> dict[str, str]:
     return {"status": "ok"}

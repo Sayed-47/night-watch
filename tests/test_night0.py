@@ -9,7 +9,7 @@ from app.compiler import _RULE_CACHE
 
 @pytest.mark.asyncio
 async def test_night0_exact_replay(client):
-    night0_path = Path(__file__).resolve().parent.parent / "spec_bundle" / "problem_set" / "Night_Watch_Night_0.json"
+    night0_path = Path(__file__).resolve().parent.parent / "problem_set" / "Night_Watch_Night_0.json"
     data = json.loads(night0_path.read_text(encoding="utf-8"))
     deliveries = data["deliveries"]
 

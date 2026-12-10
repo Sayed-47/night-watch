@@ -6,7 +6,7 @@
 [![Python 3.12](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.115+-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
 [![Uvicorn](https://img.shields.io/badge/Uvicorn-1%20Async%20Worker-2C3E50)](https://www.uvicorn.org/)
-[![Tests](https://img.shields.io/badge/Tests-17%20Passed-2EA44F)](#testing)
+[![Tests](https://img.shields.io/badge/Tests-24%20Passed-2EA44F)](#testing)
 
 ---
 
@@ -20,11 +20,23 @@
 
 ---
 
+## Live Deployments
+
+| | Base URL | Check |
+| :--- | :--- | :--- |
+| **Primary (Vultr)** | `https://night-watch.139.180.217.159.nip.io` | `GET /health` -> `200 {"status":"ok"}` |
+| **Backup (Azure Container Apps)** | `https://night-watch.wonderfulfield-f0561898.southeastasia.azurecontainerapps.io` | `GET /health` -> `200 {"status":"ok"}` |
+
+The grader appends `/health` and `/decide` to the base URL automatically.
+
+---
+
 ## System Architecture
 
 ```mermaid
 flowchart LR
-    Req["POST /decide"] --> Val["7-Stage Validator<br/>(400 before state mutation)"]
+    Client["Client / Grader"] --> Req["API Layer<br/>POST /decide"]
+    Req --> Val["7-Stage Validator<br/>(400 before state mutation)"]
     Val --> Seq["Per-Session Sequencer<br/>(OOO Buffer + Gap Timer + Idempotency)"]
     Seq -->|SESSION_START / RULES_UPDATE| Comp["Parallel LLM Compiler<br/>(Cache + AST Validator + 6.8s Budget)"]
     Seq -->|In-Order Event| Pipe["Evaluation Pipeline"]
@@ -35,6 +47,7 @@ flowchart LR
     Feat --> AST["4. Strict AST Evaluator<br/>(DECLINE > HOLD > APPROVE)"]
     AST --> Cap["5. Dhaka-Hour Hold Capacity & Freeze"]
     Cap --> Ledger["6. Ledger Commit & History"]
+    Ledger --> Resp["Decision Response<br/>(stored per seq for idempotent replay)"]
 ```
 
 ---
@@ -57,7 +70,7 @@ flowchart LR
 ```text
 night-watch/
 ├── app/
-│   ├── main.py          # FastAPI app (GET /health, POST /decide)
+│   ├── main.py          # FastAPI app (GET /, GET /health, POST /decide)
 │   ├── models.py        # Event types, enums, whitelisted facts, dataclasses
 │   ├── validator.py     # 7-stage request validation (400 error codes)
 │   ├── session.py       # Per-session lock, OOO sequencer, gap timer, idempotency
@@ -71,10 +84,12 @@ night-watch/
 │   ├── test_validation.py   # 400 error paths & state invariance
 │   ├── test_sequencer.py    # OOO waves, gap timeout, STALE_SEQ, 422 idempotency
 │   ├── test_ledger.py       # 30-req concurrency rush, holds, INTERNAL, freezes
+│   ├── test_http_contract.py # GET /, GET /health, malformed bodies, latency benchmark
 │   ├── test_features.py     # Built-in facts & window boundaries
 │   └── test_compiler.py     # Strict typing, Bangla NFC/NFD, tie-breaks, winning reasons
-├── spec_bundle/             # Official problem statement, rule language & Night 0 fixture
+├── problem_set/             # Official problem statement, rule language & Night 0 fixture
 ├── Dockerfile
+├── .dockerignore
 ├── requirements.txt
 └── README.md
 ```
@@ -113,8 +128,42 @@ docker run -d --name night-watch --restart unless-stopped \
 
 | Endpoint | Method | Description |
 | :--- | :--- | :--- |
+| `/` | `GET` | Service banner — returns `200 {"status": "ok", "service": "night-watch"}`. |
 | `/health` | `GET` | Health check — returns `200 {"status": "ok"}`. |
 | `/decide` | `POST` | Validates, sequences, and evaluates a single Night Watch event. |
+
+```bash
+BASE=https://night-watch.139.180.217.159.nip.io
+
+curl $BASE/
+# {"status":"ok","service":"night-watch"}
+
+curl $BASE/health
+# {"status":"ok"}
+
+curl -X POST $BASE/decide -H 'Content-Type: application/json' -d '{
+  "session_id": "S-014", "seq": 2, "type": "SIM_SWAP",
+  "ts": "2026-12-10T23:00:00+06:00", "received_at": "2026-12-10T23:00:01+06:00",
+  "customer": {"id": "C-113", "segment": "SALARIED", "age_band": "26-35",
+               "account_age_days": 1460, "last_active_days": 1,
+               "avg_monthly_out": 30000, "home_geo": "Rajshahi"}
+}'
+# {"decision":"ACK","reason_codes":["NONE"],"matched_rules":[],"actions":[]}
+```
+
+Money-out events answer with the full decision body:
+
+```json
+{
+  "decision": "DECLINE",
+  "reason_codes": ["ACCOUNT_TAKEOVER"],
+  "matched_rules": ["R-ATO-02"],
+  "actions": [{"type": "FREEZE", "account_id": "A-113"}],
+  "balance_after": 120000,
+  "facts": {"f.mins_since_sim_swap": 20, "counterparty.is_new": true, "f.out_count_10m": 0},
+  "explanation": "Decision DECLINE for TRANSFER seq=6."
+}
+```
 
 **Error Responses:**
 - `400`: `MALFORMED_JSON`, `MISSING_FIELD`, `UNKNOWN_TYPE`, `INVALID_FIELD`, `UNKNOWN_SESSION`, `UNKNOWN_ACCOUNT`
@@ -129,7 +178,7 @@ docker run -d --name night-watch --restart unless-stopped \
 pytest -v
 ```
 
-Covers **17 automated tests** across all 9 grading dimensions (validation, OOO & gap-timeout sequencing, idempotency, 30-request concurrency rush, ledger/holds/verdicts/freezes, time-windowed features, strict AST & Bangla Unicode evaluation, multi-session isolation, and exact `Night_Watch_Night_0.json` replay).
+Covers **24 automated tests** across all 9 grading dimensions (validation, OOO & gap-timeout sequencing, idempotency, 30-request concurrency rush, ledger/holds/verdicts/freezes, time-windowed features, strict AST & Bangla Unicode evaluation, multi-session isolation, and exact `Night_Watch_Night_0.json` replay).
 
 ---
 
