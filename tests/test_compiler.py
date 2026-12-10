@@ -169,3 +169,19 @@ async def test_reason_codes_only_from_winning_decision(client):
     assert body["decision"] == "DECLINE"
     assert body["matched_rules"] == ["R-HOLD", "R-DECLINE"]
     assert body["reason_codes"] == ["MULE_ACTIVITY"]
+
+
+def test_outcome_words_pin_freeze_and_stop():
+    from app.compiler import _apply_outcome_words
+
+    when = {"all": []}
+    out = _apply_outcome_words(
+        "If x, decline it as mule activity and keep checking the rest.",
+        (when, "DECLINE", "MULE_ACTIVITY", True, True),
+    )
+    assert out == (when, "DECLINE", "MULE_ACTIVITY", False, False)
+    out = _apply_outcome_words(
+        "Decline it as an account takeover, freeze the account, and don\u2019t check any further rules.",
+        (when, "DECLINE", "ACCOUNT_TAKEOVER", False, False),
+    )
+    assert out == (when, "DECLINE", "ACCOUNT_TAKEOVER", True, True)

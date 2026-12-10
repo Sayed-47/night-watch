@@ -253,9 +253,9 @@ def _get_openai_client() -> Any:
 async def _call_openai(prompt: str) -> dict[str, Any]:
     client = _get_openai_client()
     resp = await client.chat.completions.create(
-        model=os.environ.get("NIGHT_WATCH_OPENAI_MODEL", "gpt-4.1-mini"),
+        model=os.environ.get("NIGHT_WATCH_OPENAI_MODEL", "gpt-4.1"),
         temperature=0.0,
-        max_tokens=600,
+        max_tokens=1500,
         response_format={"type": "json_object"},
         messages=[
             {"role": "system", "content": _SYSTEM_PROMPT},
@@ -312,6 +312,20 @@ async def _compile_via_llm(text: str) -> tuple[dict[str, Any], str, str, bool, b
     raise CompilationError(f"Failed to compile rule: {last_err}")
 
 
+def _apply_outcome_words(
+    text: str, compiled: tuple[dict[str, Any], str, str, bool, bool]
+) -> tuple[dict[str, Any], str, str, bool, bool]:
+    """Pin freeze/stop to the fixed outcome words of Rule Language 1.7 instead of trusting the model."""
+    when, decision, reason, freeze, stop = compiled
+    low = text.lower().replace("’", "'")
+    freeze = decision == "DECLINE" and "freeze the account" in low
+    says_stop = "check any further rules" in low
+    says_continue = "keep checking the rest" in low
+    if says_stop != says_continue:
+        stop = says_stop
+    return when, decision, reason, freeze, stop
+
+
 async def compile_single_rule(rule: dict[str, Any]) -> CompiledRule:
     rule_id = rule["id"]
     priority = rule["priority"]
@@ -351,7 +365,7 @@ async def compile_single_rule(rule: dict[str, Any]) -> CompiledRule:
     if cached is not None:
         when, decision, reason, freeze, stop = cached
     else:
-        compiled = await _compile_via_llm(text)
+        compiled = _apply_outcome_words(text, await _compile_via_llm(text))
         _RULE_CACHE[text] = compiled
         when, decision, reason, freeze, stop = compiled
 
