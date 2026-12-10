@@ -1,136 +1,135 @@
-# Night Watch — Real-Time Stateful Fraud-Rule Engine
+<div align="center">
 
-> **BYTECITY AI Hackathon · RUET CSE Fest 2K27 (Mission 01: Online Preliminary)**  
-> Deterministic, stateful, real-time fraud-rule engine with natural-language rule compilation to a strict-typed AST.
+# 🌙 Night Watch
+
+### Real-time, stateful fraud-rule engine that compiles spoken English into exact rules
+
+**BYTE CITY AI Hackathon · RUET CSE Fest 2K27 · Mission 01 (Online Preliminary)**
 
 [![Python 3.12](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)](https://www.python.org/)
-[![FastAPI](https://img.shields.io/badge/FastAPI-0.115+-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
-[![Uvicorn](https://img.shields.io/badge/Uvicorn-1%20Async%20Worker-2C3E50)](https://www.uvicorn.org/)
-[![Tests](https://img.shields.io/badge/Tests-24%20Passed-2EA44F)](#testing)
+[![FastAPI](https://img.shields.io/badge/FastAPI-async-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
+[![Tests](https://img.shields.io/badge/tests-25%20passing-2EA44F)](#-testing)
+[![Night 0](https://img.shields.io/badge/Night%200-exact%20replay-2EA44F)](#-testing)
+[![Latency](https://img.shields.io/badge/%2Fdecide-%3C1%20ms%20in--process-blueviolet)](#-testing)
+[![Deploy](https://img.shields.io/badge/deployed-Vultr%20%2B%20Azure-0078D4)](#-live-deployments)
+
+[Live Deployments](#-live-deployments) · [Architecture](#-system-architecture) · [API](#-api-reference) · [Run It](#-run-it) · [Testing](#-testing)
+
+</div>
 
 ---
 
-## Overview
+## 🎯 What It Does
 
-**Night Watch** processes concurrent, potentially out-of-order banking events (`TRANSFER`, `MFS_CASHOUT`, `CARD_TXN`, `BILL_PAY`, `LOGIN`, `SIM_SWAP`, `DEVICE_CHANGE`, `PASSWORD_RESET`, `BENEFICIARY_ADD`, `ANALYST_VERDICT`, etc.) across isolated `session_id`s, compiles English fraud rules into an exact JSON AST, and returns deterministic decisions (`APPROVE`, `HOLD`, `DECLINE`, `ACK`) with exact balances, `matched_rules`, `reason_codes`, `actions`, and computed `facts`.
+It is 10 PM in Byte City and a fraud crew is attacking the bank. The risk desk rewrites its fraud rules **in plain English, mid-night**. Night Watch is the engine that enforces them.
 
-### Why Single-Worker In-Memory `asyncio`?
-- **Zero-race concurrency:** A single Uvicorn worker (`--workers 1`) with per-session `asyncio.Lock` serializes rush-hour bursts on the same account in sub-millisecond memory without distributed DB/Redis lock overhead.
-- **Exact Python semantics:** Native arbitrary-precision integers (supports `> 32-bit` Taka amounts), `unicodedata.normalize("NFC", ...)` for Bangla/Banglish text, `ZoneInfo("Asia/Dhaka")` calendar math, and `asyncio.Future` buffering for out-of-order (`ooo`) events.
+For every event of a simulated banking night, Night Watch:
+
+1. **Orders it** – events arrive late, twice, out of order, or never; each night is put back in `seq` order.
+2. **Keeps the bank's state** – balances, reserved holds, freezes, analyst verdicts and the full history, isolated per `session_id`.
+3. **Compiles the live ruleset** – each rule arrives as one English sentence and becomes an exact, strictly typed condition tree.
+4. **Answers synchronously** – one deterministic decision (`APPROVE`, `HOLD`, `DECLINE`, `ACK`) with reason codes, matched rules, actions, balance and the facts the rules read.
 
 ---
 
-## Live Deployments
+## 🚀 Live Deployments
 
-| | Base URL | Check |
+| | Base URL | Health |
 | :--- | :--- | :--- |
-| **Primary (Vultr)** | `https://night-watch.139.180.217.159.nip.io` | `GET /health` -> `200 {"status":"ok"}` |
-| **Backup (Azure Container Apps)** | `https://night-watch.wonderfulfield-f0561898.southeastasia.azurecontainerapps.io` | `GET /health` -> `200 {"status":"ok"}` |
+| **Primary** · Vultr | `https://night-watch.139.180.217.159.nip.io` | `GET /health` → `200 {"status":"ok"}` |
+| **Backup** · Azure Container Apps | `https://night-watch.wonderfulfield-f0561898.southeastasia.azurecontainerapps.io` | `GET /health` → `200 {"status":"ok"}` |
 
-The grader appends `/health` and `/decide` to the base URL automatically.
+> The grader appends `/health` and `/decide` to the base URL automatically.
 
 ---
 
-## System Architecture
+## 🏗 System Architecture
 
 ```mermaid
 flowchart LR
-    Client["Client / Grader"] --> Req["API Layer<br/>POST /decide"]
-    Req --> Val["7-Stage Validator<br/>(400 before state mutation)"]
-    Val --> Seq["Per-Session Sequencer<br/>(OOO Buffer + Gap Timer + Idempotency)"]
-    Seq -->|SESSION_START / RULES_UPDATE| Comp["Parallel LLM Compiler<br/>(Cache + AST Validator + 6.8s Budget)"]
-    Seq -->|In-Order Event| Pipe["Evaluation Pipeline"]
-    Comp --> Pipe
-    Pipe --> Frozen["1. Frozen Check"]
-    Frozen --> Funds["2. Funds Check"]
-    Funds --> Feat["3. 8 Built-in Facts + 49 f.* Features"]
-    Feat --> AST["4. Strict AST Evaluator<br/>(DECLINE > HOLD > APPROVE)"]
-    AST --> Cap["5. Dhaka-Hour Hold Capacity & Freeze"]
-    Cap --> Ledger["6. Ledger Commit & History"]
-    Ledger --> Resp["Decision Response<br/>(stored per seq for idempotent replay)"]
+    G(["Client / Grader"]) --> API["API Layer<br/>GET / · GET /health · POST /decide"]
+    API --> V["Validator<br/>400 before any state change"]
+    V --> S["Per-Session Sequencer<br/>out-of-order buffer · gap timer · idempotent replay"]
+    S -->|"SESSION_START / RULES_UPDATE"| C["Rule Compiler<br/>English → condition tree<br/>cache · schema check · time budget"]
+    S -->|"event in seq order"| P
+    C --> P
+
+    subgraph P ["Decision Pipeline"]
+        direction TB
+        P1["1 · Money in → credit"] --> P2["2 · Frozen account"]
+        P2 --> P3["3 · Funds"]
+        P3 --> P4["4 · Facts & features + rule evaluator<br/>DECLINE > HOLD > APPROVE"]
+        P4 --> P5["5 · Hourly hold capacity"]
+        P5 --> P6["6 · Freeze"]
+        P6 --> P7["7 · Apply to ledger & store"]
+    end
+
+    P --> R(["Decision Response"])
 ```
 
+### Key design decisions
+
+| Goal | Decision |
+| :--- | :--- |
+| **Never lose money in a rush** | One async worker and one lock per session serialise every event of a night. A 30-request burst on one account cannot double-spend, and there is no distributed lock to get wrong. |
+| **Determinism** | Rules are compiled **once** per ruleset, then evaluated by plain code. The model is never in the decision path of a money event. `freeze` and `stop` are pinned to the spec's fixed outcome words rather than left to the model. |
+| **Exact semantics** | Strict JSON typing (`true` is not `1`), false-on-missing for every operator except `is_missing`, NFC + lower-casing for Bangla memos, arbitrary-precision integers, Dhaka-clock hours. |
+| **Messy delivery** | Future `seq`s wait in a buffer; when `gap_timeout_ms` passes, the night moves on and late copies get `409 STALE_SEQ`. Duplicates replay the stored response exactly, ignoring `received_at`. |
+| **Speed** | In-memory state, no database round trip: under 1 ms per `/decide` in process. |
+| **Isolation** | Every `session_id` owns its own ledger, history, ruleset and sequencer. |
+
+### Module map
+
+| Module | Responsibility |
+| :--- | :--- |
+| `app/main.py` | Thin FastAPI entrypoint: routes, session registry, ruleset lifecycle. |
+| `app/validator.py` | Request validation → `MALFORMED_JSON`, `MISSING_FIELD`, `INVALID_FIELD`, `UNKNOWN_TYPE`, `UNKNOWN_SESSION`, `UNKNOWN_ACCOUNT`. Runs before state is touched. |
+| `app/session.py` | Sequencer: ordering, gap timeout, duplicate replay, `STALE_SEQ`, `PAYLOAD_MISMATCH`. |
+| `app/compiler.py` | English → condition tree with OpenAI `gpt-4.1` (Gemini supported), text cache, schema validation, one retry with error feedback, 6.8 s budget, `422` on failure. |
+| `app/features.py` | The 8 built-in facts and all 49 `f.*` features of the keyword table as one declarative registry. |
+| `app/evaluator.py` | Condition evaluation and the seven-step decision pipeline. |
+| `app/ledger.py` | Balances, open holds, hourly capacity, freezes, verdicts, history. |
+| `app/models.py` | Enums, keyword whitelist, dataclasses. |
+
 ---
 
-## Core Engineering Highlights
-
-| Component | Module | Key Guarantees |
-| :--- | :--- | :--- |
-| **Strict Validation** | `app/validator.py` | Runs before touching sequencer state (`400` never consumes `seq` or mutates state). Enforces `type(x) is int` (`bool` rejected), `+06:00` timestamps with `received_at >= ts`, nullable `counterparty.first_seen`, and ignores unlisted fields. |
-| **OOO Sequencer & Idempotency** | `app/session.py` | Buffers future `seq > next_seq` with `asyncio.Future`; non-resetting `gap_timeout_ms` jumps `next_seq = min(buffer.keys())` in one shot. Type-strict canonical payload comparison (`True != 1`, ignoring `received_at` on retries) handles `409 STALE_SEQ` and `409 PAYLOAD_MISMATCH`. |
-| **Ledger & Holds** | `app/ledger.py` | `MONEY_IN` (`SALARY_CREDIT`, `REMITTANCE_IN`) credits even frozen accounts. `INTERNAL` holds reserve sender balance immediately and credit receiver only on `ANALYST_VERDICT: LEGIT`. `FRAUD` verdicts refund open holds and mark `counterparty.confirmed_fraud`. |
-| **Facts & Features** | `app/features.py` | Declarative `FeatureSpec` registry covering all 8 built-in facts and 49 `f.*` time-windowed features (`[t - W, t]` inclusive, `include_current` on the 6 specified features, `None` vs `0` empty semantics, type-strict `distinct`). |
-| **Rule Engine** | `app/evaluator.py` | Sorts enabled rules by `(priority, id)`. Strict typing on all operators (`neq`/`not_in` return `False` on missing/mismatched types; `not` flips `False` to `True`). `reason_codes` includes only reasons from rules matching the winning decision (`DECLINE > HOLD > APPROVE`). |
-| **LLM Rule Compiler** | `app/compiler.py` | Compiles uncached enabled rules concurrently via `asyncio.gather` with persistent HTTP keep-alive, strict AST & enum validation, 1-retry error feedback, and a `6.8s` total budget (`422 COMPILATION_FAILED` preserves prior ruleset on `RULES_UPDATE`). |
-
----
-
-## Project Structure
+## 📁 Repository Structure
 
 ```text
 night-watch/
-├── app/
-│   ├── main.py          # FastAPI app (GET /, GET /health, POST /decide)
-│   ├── models.py        # Event types, enums, whitelisted facts, dataclasses
-│   ├── validator.py     # 7-stage request validation (400 error codes)
-│   ├── session.py       # Per-session lock, OOO sequencer, gap timer, idempotency
-│   ├── ledger.py        # Balances, open holds, hourly capacity, freezes, verdicts
-│   ├── features.py      # 8 built-in facts + 49 declarative f.* features
-│   ├── compiler.py      # Parallel LLM English -> AST compiler + cache + validator
-│   └── evaluator.py     # Strict AST evaluation & 6-step decision pipeline
-├── tests/
-│   ├── conftest.py
-│   ├── test_night0.py       # Exact Night_Watch_Night_0.json replay (incl. OOO [4,3])
-│   ├── test_validation.py   # 400 error paths & state invariance
-│   ├── test_sequencer.py    # OOO waves, gap timeout, STALE_SEQ, 422 idempotency
-│   ├── test_ledger.py       # 30-req concurrency rush, holds, INTERNAL, freezes
-│   ├── test_http_contract.py # GET /, GET /health, malformed bodies, latency benchmark
-│   ├── test_features.py     # Built-in facts & window boundaries
-│   └── test_compiler.py     # Strict typing, Bangla NFC/NFD, tie-breaks, winning reasons
-├── problem_set/             # Official problem statement, rule language & Night 0 fixture
+├── app/                        # The service
+│   ├── main.py                 #   API layer
+│   ├── validator.py            #   request validation
+│   ├── session.py              #   per-session sequencer
+│   ├── compiler.py             #   English → rule compiler
+│   ├── features.py             #   facts & features
+│   ├── evaluator.py            #   rule evaluator + decision pipeline
+│   ├── ledger.py               #   money state
+│   └── models.py               #   enums & dataclasses
+├── tests/                      # 25 tests
+│   ├── test_night0.py          #   exact replay of the official practice night
+│   ├── test_http_contract.py   #   GET /, GET /health, malformed bodies, latency
+│   ├── test_validation.py      #   400 paths, state untouched
+│   ├── test_sequencer.py       #   out-of-order, gap timeout, 409s, 422 replay
+│   ├── test_ledger.py          #   30-request rush, holds, internal transfers, freezes
+│   ├── test_features.py        #   built-in facts, window boundaries
+│   └── test_compiler.py        #   strict typing, Bangla, tie-breaks, outcome words
+├── problem_set/                # Official statement, rule language, Night 0
 ├── Dockerfile
 ├── .dockerignore
 ├── requirements.txt
-└── README.md
+└── pytest.ini
 ```
 
 ---
 
-## Quick Start
+## 📡 API Reference
 
-### Local Setup
-
-```bash
-pip install -r requirements.txt
-
-# Configure LLM provider (OpenAI and/or Gemini)
-export OPENAI_API_KEY="sk-..."
-# Optional:
-# export GEMINI_API_KEY="..."
-# export NIGHT_WATCH_OPENAI_MODEL="gpt-4.1-mini"
-
-uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 1
-```
-
-### Docker
-
-```bash
-docker build -t night-watch .
-docker run -d --name night-watch --restart unless-stopped \
-  -p 8000:8000 \
-  -e OPENAI_API_KEY="sk-..." \
-  night-watch
-```
-
----
-
-## API Reference
-
-| Endpoint | Method | Description |
+| Method | Path | Response |
 | :--- | :--- | :--- |
-| `/` | `GET` | Service banner — returns `200 {"status": "ok", "service": "night-watch"}`. |
-| `/health` | `GET` | Health check — returns `200 {"status": "ok"}`. |
-| `/decide` | `POST` | Validates, sequences, and evaluates a single Night Watch event. |
+| `GET` | `/` | `200 {"status":"ok","service":"night-watch"}` |
+| `GET` | `/health` | `200 {"status":"ok"}` |
+| `POST` | `/decide` | One event in, one decision out |
 
 ```bash
 BASE=https://night-watch.139.180.217.159.nip.io
@@ -140,49 +139,129 @@ curl $BASE/
 
 curl $BASE/health
 # {"status":"ok"}
-
-curl -X POST $BASE/decide -H 'Content-Type: application/json' -d '{
-  "session_id": "S-014", "seq": 2, "type": "SIM_SWAP",
-  "ts": "2026-12-10T23:00:00+06:00", "received_at": "2026-12-10T23:00:01+06:00",
-  "customer": {"id": "C-113", "segment": "SALARIED", "age_band": "26-35",
-               "account_age_days": 1460, "last_active_days": 1,
-               "avg_monthly_out": 30000, "home_geo": "Rajshahi"}
-}'
-# {"decision":"ACK","reason_codes":["NONE"],"matched_rules":[],"actions":[]}
 ```
 
-Money-out events answer with the full decision body:
+### `POST /decide`
+
+<details open>
+<summary><b>Money-out event</b> → full decision</summary>
+
+```bash
+curl -X POST $BASE/decide -H 'Content-Type: application/json' -d '{
+  "session_id": "S-014", "seq": 6, "type": "TRANSFER",
+  "ts": "2026-12-10T23:20:00+06:00", "received_at": "2026-12-10T23:20:03+06:00",
+  "customer": {"id": "C-113", "segment": "SALARIED", "age_band": "26-35",
+               "account_age_days": 1460, "last_active_days": 1,
+               "avg_monthly_out": 30000, "home_geo": "Rajshahi"},
+  "account_id": "A-113", "amount": 15000, "rail": "NPSB",
+  "device_id": "D-ff02", "geo": "Dhaka",
+  "counterparty": {"account_id": "X-771", "bank": "Eastern Bank",
+                   "name": "Rakib Traders", "first_seen": null},
+  "memo": "invest bonus"
+}'
+```
 
 ```json
 {
-  "decision": "DECLINE",
+  "decision": "HOLD",
   "reason_codes": ["ACCOUNT_TAKEOVER"],
-  "matched_rules": ["R-ATO-02"],
-  "actions": [{"type": "FREEZE", "account_id": "A-113"}],
-  "balance_after": 120000,
-  "facts": {"f.mins_since_sim_swap": 20, "counterparty.is_new": true, "f.out_count_10m": 0},
-  "explanation": "Decision DECLINE for TRANSFER seq=6."
+  "matched_rules": ["R-ATO-03"],
+  "actions": [],
+  "balance_after": 105000,
+  "facts": {
+    "counterparty.is_new": true,
+    "f.failed_logins_45m": 2,
+    "f.mins_since_sim_swap": 15,
+    "f.out_count_10m": 0
+  },
+  "explanation": "Decision HOLD for TRANSFER seq=6."
 }
 ```
 
-**Error Responses:**
-- `400`: `MALFORMED_JSON`, `MISSING_FIELD`, `UNKNOWN_TYPE`, `INVALID_FIELD`, `UNKNOWN_SESSION`, `UNKNOWN_ACCOUNT`
-- `409`: `STALE_SEQ`, `PAYLOAD_MISMATCH`
-- `422`: `COMPILATION_FAILED`
+*Illustrative values; the session must have been opened with `SESSION_START` first.*
+</details>
+
+<details>
+<summary><b>Non-money event</b> → plain ACK</summary>
+
+```json
+{"decision":"ACK","reason_codes":["NONE"],"matched_rules":[],"actions":[]}
+```
+</details>
+
+<details>
+<summary><b>Errors</b></summary>
+
+| Status | `error` | When |
+| :--- | :--- | :--- |
+| `400` | `MALFORMED_JSON` | Body is not a JSON object |
+| `400` | `MISSING_FIELD` | Required field absent or null |
+| `400` | `INVALID_FIELD` | Wrong type or impossible value |
+| `400` | `UNKNOWN_TYPE` | `type` is not an event type |
+| `400` | `UNKNOWN_SESSION` | No `SESSION_START` for this `session_id` |
+| `400` | `UNKNOWN_ACCOUNT` | Account not in `config.accounts` |
+| `409` | `PAYLOAD_MISMATCH` | Known `seq`, different payload |
+| `409` | `STALE_SEQ` | The night already moved past this `seq` |
+| `422` | `COMPILATION_FAILED` | Ruleset could not be compiled; previous ruleset stays in force |
+
+</details>
 
 ---
 
-## Testing
+## ⚡ Run It
+
+### Local
 
 ```bash
-pytest -v
+pip install -r requirements.txt
+export OPENAI_API_KEY="sk-..."            # and/or GEMINI_API_KEY
+uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 1
 ```
 
-Covers **24 automated tests** across all 9 grading dimensions (validation, OOO & gap-timeout sequencing, idempotency, 30-request concurrency rush, ledger/holds/verdicts/freezes, time-windowed features, strict AST & Bangla Unicode evaluation, multi-session isolation, and exact `Night_Watch_Night_0.json` replay).
+### Docker
+
+```bash
+docker build -t night-watch .
+docker run -d --name night-watch --restart unless-stopped \
+  -p 8000:8000 -e OPENAI_API_KEY="sk-..." night-watch
+```
+
+| Variable | Default | Purpose |
+| :--- | :--- | :--- |
+| `OPENAI_API_KEY` | – | Rule compilation (OpenAI) |
+| `GEMINI_API_KEY` | – | Rule compilation (Gemini), tried first when set |
+| `NIGHT_WATCH_OPENAI_MODEL` | `gpt-4.1` | OpenAI model |
+| `NIGHT_WATCH_GEMINI_MODEL` | `gemini-2.5-flash` | Gemini model |
+
+> Run exactly **one worker / one replica**: the night's state lives in memory.
 
 ---
 
-## AI Coding Assistants & LLM APIs Used
+## 🧪 Testing
 
-- **AI Coding Assistants:** Antigravity (Google DeepMind), Kiro CLI
-- **LLM APIs:** OpenAI (`gpt-4.1-mini` primary structured JSON rule compilation), Google Gemini (`gemini-2.5-flash` supported)
+```bash
+pytest -v                                            # 25 tests, no API key needed
+NIGHT_WATCH_LIVE_LLM=1 pytest tests/test_night0.py   # Night 0 through the real compiler
+```
+
+| Check | Result |
+| :--- | :--- |
+| Unit + integration suite | **25 / 25 passing** |
+| `Night_Watch_Night_0.json` replay, incl. out-of-order wave `[4, 3]` | **exact match**, locally and on both live deployments |
+| `/decide` latency, 300 sequential calls in process | **≈ 0.8 ms** average |
+| 30 concurrent withdrawals on one account | no overdraft |
+
+The suite covers all nine grading dimensions: facts & features, rule engine, concurrency, out-of-order handling, consequences, ledger, idempotency, validation and isolation.
+
+---
+
+## 🤖 AI Disclosure
+
+- **Coding assistants:** Antigravity (Google DeepMind), Kiro CLI, Devin (Cognition)
+- **LLM APIs at runtime:** OpenAI `gpt-4.1` for rule compilation only; Google Gemini `gemini-2.5-flash` supported as an alternative
+
+<div align="center">
+
+Built for **Byte City Bank** · RUET CSE Fest 2K27
+
+</div>
